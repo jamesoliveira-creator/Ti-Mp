@@ -1,26 +1,31 @@
+
 import React, { useState, useEffect } from 'react';
 import { UserRole, Ticket, TicketStatus } from './types';
 import UserPortal from './components/UserPortal';
 import AdminPortal from './components/AdminPortal';
-import { Shield, Users, Monitor, Lock, X, ArrowRight } from 'lucide-react';
+import { Shield, Users, Lock, X, ArrowRight, Share2, Check } from 'lucide-react';
 
 const App: React.FC = () => {
   const [currentUserRole, setCurrentUserRole] = useState<UserRole>(null);
   const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [isLoaded, setIsLoaded] = useState(false); // Safety check for persistence
-  
-  // Estados para controle de Login Admin
+  const [isLoaded, setIsLoaded] = useState(false);
   const [showAdminLogin, setShowAdminLogin] = useState(false);
   const [adminPassword, setAdminPassword] = useState('');
   const [loginError, setLoginError] = useState(false);
+  const [isCopied, setIsCopied] = useState(false);
 
-  // Persistence: Load tickets
+  // Gera o link de compartilhamento sem a barra de ferramentas do editor
+  const getPublicLink = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('fullscreenApplet', 'true');
+    return url.toString();
+  };
+
   useEffect(() => {
     const savedTickets = localStorage.getItem('tickets');
     if (savedTickets) {
       try {
         const parsed = JSON.parse(savedTickets);
-        // Hydrate Dates
         const hydrated = parsed.map((t: any) => ({
           ...t,
           createdAt: new Date(t.createdAt)
@@ -30,14 +35,11 @@ const App: React.FC = () => {
         console.error("Failed to load tickets", e);
       }
     }
-    setIsLoaded(true); // Mark as loaded to allow saving
+    setIsLoaded(true);
   }, []);
 
-  // Persistence: Save tickets
   useEffect(() => {
-    if (!isLoaded) return; // Prevent saving empty array over existing data on init
-    // Note: blob URLs in attachmentUrl will typically expire on reload, 
-    // but we save the metadata so the ticket record persists.
+    if (!isLoaded) return; 
     localStorage.setItem('tickets', JSON.stringify(tickets));
   }, [tickets, isLoaded]);
 
@@ -45,7 +47,6 @@ const App: React.FC = () => {
     setTickets(prev => [ticket, ...prev]);
   };
 
-  // Updated to accept an optional note
   const handleUpdateStatus = (id: string, status: TicketStatus, note?: string) => {
     setTickets(prev => prev.map(t => 
       t.id === id 
@@ -56,7 +57,7 @@ const App: React.FC = () => {
 
   const handleAdminLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (adminPassword === 'james1022') {
+    if (adminPassword === 'admin2025') {
       setCurrentUserRole('ADMIN');
       setShowAdminLogin(false);
       setAdminPassword('');
@@ -66,128 +67,137 @@ const App: React.FC = () => {
     }
   };
 
-  const openAdminLogin = () => {
-    setShowAdminLogin(true);
-    setLoginError(false);
-    setAdminPassword('');
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(getPublicLink());
+      setIsCopied(true);
+      setTimeout(() => setIsCopied(false), 2000);
+    } catch (err) {
+      console.error(err);
+    }
   };
 
-  const closeAdminLogin = () => {
-    setShowAdminLogin(false);
-    setAdminPassword('');
-  };
-
-  // Initial Landing Page (Role Selection)
   if (!currentUserRole) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-900 to-slate-900 flex items-center justify-center p-4 relative">
+      <div className="min-h-screen bg-[#0f172a] flex flex-col items-center justify-center p-6 relative overflow-hidden font-sans">
+        {/* Glow Effects */}
+        <div className="absolute top-1/2 left-1/4 -translate-y-1/2 w-[500px] h-[500px] bg-blue-600/10 blur-[120px] rounded-full"></div>
         
-        {/* Modal de Senha Admin */}
+        {/* Admin Login Modal */}
         {showAdminLogin && (
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
-            <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl relative">
-              <button 
-                onClick={closeAdminLogin}
-                className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-              
-              <div className="mb-6 text-center">
-                <div className="w-12 h-12 bg-purple-100 text-purple-600 rounded-full flex items-center justify-center mx-auto mb-3">
+          <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+            <div className="bg-[#1e293b] rounded-[2.5rem] p-10 w-full max-w-sm shadow-2xl border border-white/10">
+              <div className="flex justify-between items-center mb-8">
+                <div className="w-12 h-12 bg-indigo-500/20 text-indigo-400 rounded-2xl flex items-center justify-center border border-indigo-500/30">
                   <Lock className="w-6 h-6" />
                 </div>
-                <h3 className="text-xl font-bold text-slate-900">Acesso Restrito</h3>
-                <p className="text-sm text-slate-500">Digite a senha de administrador.</p>
+                <button onClick={() => setShowAdminLogin(false)} className="text-slate-400 hover:text-white transition-colors">
+                  <X className="w-6 h-6" />
+                </button>
               </div>
-
+              <h3 className="text-2xl font-bold text-white mb-2">Acesso Restrito</h3>
+              <p className="text-slate-400 mb-8 text-sm">Apenas administradores podem editar o sistema.</p>
               <form onSubmit={handleAdminLoginSubmit} className="space-y-4">
-                <div>
-                  <input
-                    type="password"
-                    autoFocus
-                    value={adminPassword}
-                    onChange={(e) => setAdminPassword(e.target.value)}
-                    placeholder="Senha de acesso"
-                    className={`w-full px-4 py-3 border bg-white text-slate-900 rounded-lg outline-none focus:ring-2 transition-all ${
-                      loginError 
-                        ? 'border-red-300 focus:ring-red-200 bg-red-50' 
-                        : 'border-slate-300 focus:ring-purple-200 focus:border-purple-500'
-                    }`}
-                  />
-                  {loginError && (
-                    <p className="text-xs text-red-500 mt-1 font-medium ml-1">Senha incorreta. Tente novamente.</p>
-                  )}
-                </div>
-                <button
-                  type="submit"
-                  className="w-full bg-purple-600 hover:bg-purple-700 text-white font-semibold py-3 rounded-lg transition-colors flex items-center justify-center gap-2"
-                >
-                  Entrar <ArrowRight className="w-4 h-4" />
+                <input
+                  type="password"
+                  autoFocus
+                  value={adminPassword}
+                  onChange={(e) => setAdminPassword(e.target.value)}
+                  placeholder="Senha Master"
+                  className={`w-full px-6 py-4 bg-slate-900 border rounded-2xl outline-none focus:ring-2 focus:ring-indigo-500 text-white transition-all ${
+                    loginError ? 'border-red-500' : 'border-white/10'
+                  }`}
+                />
+                <button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-2xl transition-all flex items-center justify-center gap-2 shadow-xl shadow-indigo-900/40">
+                  Acessar Painel <ArrowRight className="w-4 h-4" />
                 </button>
               </form>
             </div>
           </div>
         )}
 
-        <div className="max-w-4xl w-full grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div className="max-w-6xl w-full grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-20 items-center relative z-10">
           
-          {/* Left Side - Intro */}
-          <div className="flex flex-col justify-center text-white space-y-6">
-            <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-300 text-xs font-medium mb-4">
-                <Monitor className="w-3 h-3" /> Sistema Interno v2.0
-              </div>
-              <h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-4">Equipe Ti MP</h1>
-              <p className="text-blue-100 text-lg leading-relaxed opacity-90">
-                Central de suporte inteligente integrada com Gemini AI para triagem automática e diagnóstico rápido.
-              </p>
+          {/* Left Side: Info (Conforme a imagem aprovada) */}
+          <div className="text-center lg:text-left space-y-8 animate-in fade-in slide-in-from-left-4 duration-700">
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-[11px] font-bold uppercase tracking-widest">
+              <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
+              SISTEMA INTERNO V2.0
             </div>
-            <div className="flex items-center gap-4 text-sm text-blue-200/60">
-              <span>• Análise de Imagem e Vídeo</span>
-              <span>• Triagem IA</span>
-              <span>• Multi-setor</span>
+            
+            <h1 className="text-5xl md:text-7xl font-black text-white leading-tight tracking-tighter">
+              Equipe Ti MP
+            </h1>
+            
+            <p className="text-slate-400 text-lg md:text-xl max-w-lg leading-relaxed mx-auto lg:mx-0">
+              Central de suporte inteligente integrada com Gemini AI para triagem automática e diagnóstico rápido.
+            </p>
+
+            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-4 text-slate-500 text-[10px] font-black uppercase tracking-widest">
+              <span>• ANÁLISE DE IMAGEM E VÍDEO</span>
+              <span>• TRIAGEM IA</span>
+              <span>• MULTI-SETOR</span>
             </div>
           </div>
 
-          {/* Right Side - Selection Cards */}
-          <div className="space-y-4 flex flex-col justify-center">
+          {/* Right Side: Action Cards (Conforme a imagem aprovada) */}
+          <div className="flex flex-col gap-5 w-full max-w-md mx-auto animate-in fade-in slide-in-from-right-4 duration-700">
+            
+            {/* Collaborator Card */}
             <button 
               onClick={() => setCurrentUserRole('USER')}
-              className="group bg-white/10 hover:bg-white/20 backdrop-blur-lg border border-white/10 p-6 rounded-2xl transition-all duration-300 flex items-center gap-4 text-left"
+              className="group bg-white/5 hover:bg-white/10 backdrop-blur-md border border-white/10 p-7 rounded-[1.8rem] transition-all duration-300 text-left flex items-center gap-5 shadow-2xl hover:translate-x-1"
             >
-              <div className="w-12 h-12 rounded-full bg-blue-500 flex items-center justify-center shadow-lg shadow-blue-500/30 group-hover:scale-110 transition-transform">
-                <Users className="w-6 h-6 text-white" />
+              <div className="w-14 h-14 min-w-[56px] rounded-full bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-900/50 group-hover:scale-105 transition-transform">
+                <Users className="w-7 h-7 text-white" />
               </div>
-              <div>
-                <h3 className="text-xl font-bold text-white">Sou Colaborador</h3>
-                <p className="text-blue-200 text-sm">Abrir chamados, enviar vídeos e relatar problemas.</p>
+              <div className="flex-1">
+                <h3 className="text-xl font-bold text-white mb-0.5">Sou Colaborador</h3>
+                <p className="text-slate-400 text-sm leading-snug">Abrir chamados, enviar vídeos e relatar problemas.</p>
               </div>
             </button>
 
+            {/* Admin Card */}
             <button 
-              onClick={openAdminLogin}
-              className="group bg-white/5 hover:bg-white/10 backdrop-blur-lg border border-white/5 p-6 rounded-2xl transition-all duration-300 flex items-center gap-4 text-left"
+              onClick={() => setShowAdminLogin(true)}
+              className="group bg-white/5 hover:bg-white/10 backdrop-blur-md border border-white/10 p-7 rounded-[1.8rem] transition-all duration-300 text-left flex items-center gap-5 shadow-2xl hover:translate-x-1"
             >
-              <div className="w-12 h-12 rounded-full bg-purple-600 flex items-center justify-center shadow-lg shadow-purple-600/30 group-hover:scale-110 transition-transform">
-                <Shield className="w-6 h-6 text-white" />
+              <div className="w-14 h-14 min-w-[56px] rounded-full bg-[#8b5cf6] flex items-center justify-center shadow-lg shadow-purple-900/50 group-hover:scale-105 transition-transform">
+                <Shield className="w-7 h-7 text-white" />
               </div>
-              <div>
-                <h3 className="text-xl font-bold text-white">Sou Admin / TI</h3>
-                <p className="text-purple-200 text-sm">Acesso restrito para gestão (Requer senha).</p>
+              <div className="flex-1">
+                <h3 className="text-xl font-bold text-white mb-0.5">Sou Admin / TI</h3>
+                <p className="text-slate-400 text-sm leading-snug">Acesso restrito para gestão (Requer senha).</p>
               </div>
             </button>
-          </div>
 
+            {/* Public Share Link - Optimized */}
+            <div className="flex justify-center lg:justify-end mt-4">
+              <button 
+                onClick={handleCopyLink}
+                className={`group flex items-center gap-2 py-3 px-6 rounded-full font-black uppercase tracking-widest text-[10px] transition-all duration-300 border ${
+                  isCopied 
+                  ? 'bg-green-500/10 border-green-500/50 text-green-400' 
+                  : 'bg-white/5 border-white/10 text-slate-400 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                {isCopied ? (
+                  <><Check className="w-3.5 h-3.5" /> LINK COPIADO!</>
+                ) : (
+                  <><Share2 className="w-3.5 h-3.5 group-hover:rotate-12 transition-transform" /> COPIAR LINK PÚBLICO (MODO APP)</>
+                )}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-white">
       {currentUserRole === 'USER' ? (
-        <div className="p-6">
+        <div className="p-4 md:p-8">
            <UserPortal onSubmitTicket={handleTicketSubmit} onBack={() => setCurrentUserRole(null)} />
         </div>
       ) : (

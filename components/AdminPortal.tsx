@@ -1,8 +1,8 @@
+
 import React, { useState, useMemo } from 'react';
-import { Ticket, TicketStatus, Priority, Sector } from '../types';
+import { Ticket, TicketStatus, Sector } from '../types';
 import { 
   Search, 
-  Video, 
   AlertCircle, 
   CheckCircle2, 
   Clock, 
@@ -10,22 +10,15 @@ import {
   MoreHorizontal,
   Bot,
   LayoutDashboard,
-  ListFilter,
   BarChart3,
-  TrendingUp,
   Users,
-  Image as ImageIcon,
   Menu,
   X,
-  AlertTriangle,
   Share2,
   Check,
   ThumbsUp,
   ThumbsDown,
-  FileText,
-  Download,
   PauseCircle,
-  ArrowRight,
   Mail
 } from 'lucide-react';
 
@@ -38,70 +31,38 @@ interface AdminPortalProps {
 type ViewMode = 'TICKETS' | 'ANALYTICS';
 
 const AdminPortal: React.FC<AdminPortalProps> = ({ tickets, onUpdateStatus, onBack }) => {
-  // Default view set to ANALYTICS (Dashboard) as requested (Menu Principal)
   const [activeView, setActiveView] = useState<ViewMode>('ANALYTICS');
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
+  const [isSuccess, setIsSuccess] = useState(false);
   
-  // Validation Modal State
   const [showValidationModal, setShowValidationModal] = useState(false);
   const [validationType, setValidationType] = useState<TicketStatus | null>(null);
   const [validationNote, setValidationNote] = useState('');
 
-  // Analytics State
-  const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7)); // YYYY-MM format
+  const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().slice(0, 7));
 
-  // Specific App Link
-  const APP_LINK = "https://ai.studio/apps/drive/1iiIBXW5jVzZZvAOFQk0zrPgHh6tYD6KM?fullscreenApplet=true";
+  const RAW_URL = window.location.href.split('?')[0];
+  const APP_LINK = `${RAW_URL}?fullscreenApplet=true`;
 
-  // Calculate pending count (All tickets that are not RESOLVED)
   const pendingCount = tickets.filter(t => t.status !== TicketStatus.RESOLVED).length;
 
-  // Helper to safely render content
-  const safeRender = (content: any): string => {
-    if (typeof content === 'string') return content;
-    if (typeof content === 'number') return String(content);
-    if (content === null || content === undefined) return 'N/A';
-    if (typeof content === 'object') {
-      try {
-        return Array.isArray(content) ? content.join(', ') : JSON.stringify(content);
-      } catch {
-        return 'Dados inválidos';
-      }
-    }
-    return String(content);
-  };
-
-  // Share Functionality
   const handleShare = async () => {
-    const shareData = {
-      title: 'Equipe Ti MP',
-      text: 'Acesse nosso sistema de chamados:',
-      url: APP_LINK
-    };
-
     try {
-      if (navigator.share && navigator.canShare(shareData)) {
-        await navigator.share(shareData);
-      } else {
-        await navigator.clipboard.writeText(APP_LINK);
-        setIsCopied(true);
-        setTimeout(() => setIsCopied(false), 2000);
-      }
-    } catch (err) {
-      console.error('Error sharing:', err);
+      await navigator.clipboard.writeText(APP_LINK);
       setIsCopied(true);
       setTimeout(() => setIsCopied(false), 2000);
+    } catch (err) {
+      console.error(err);
     }
   };
 
-  // --- Logic for Validation Modal ---
   const openValidationModal = (status: TicketStatus) => {
     setValidationType(status);
-    setValidationNote(''); // Reset previous note in modal input
+    setValidationNote('');
     setShowValidationModal(true);
   };
 
@@ -109,10 +70,20 @@ const AdminPortal: React.FC<AdminPortalProps> = ({ tickets, onUpdateStatus, onBa
     if (selectedTicket && validationType) {
       onUpdateStatus(selectedTicket.id, validationType, validationNote);
       setShowValidationModal(false);
+
+      if (validationType === TicketStatus.RESOLVED) {
+        setIsSuccess(true);
+        setTimeout(() => {
+          setIsSuccess(false);
+          setSelectedTicket(null);
+          setActiveView('TICKETS');
+        }, 3000);
+      } else {
+        setSelectedTicket(null);
+      }
     }
   };
 
-  // --- Analytics Logic ---
   const analyticsData = useMemo(() => {
     const filteredByMonth = tickets.filter(t => {
       const ticketDate = new Date(t.createdAt);
@@ -121,10 +92,8 @@ const AdminPortal: React.FC<AdminPortalProps> = ({ tickets, onUpdateStatus, onBa
     });
 
     const totalTickets = filteredByMonth.length;
-    
     const sectorCounts: Record<string, number> = {};
     Object.values(Sector).forEach(s => sectorCounts[s] = 0);
-    
     filteredByMonth.forEach(t => {
       sectorCounts[t.sector] = (sectorCounts[t.sector] || 0) + 1;
     });
@@ -137,19 +106,16 @@ const AdminPortal: React.FC<AdminPortalProps> = ({ tickets, onUpdateStatus, onBa
     const resolvedCount = filteredByMonth.filter(t => t.status === TicketStatus.RESOLVED).length;
     const resolutionRate = totalTickets > 0 ? Math.round((resolvedCount / totalTickets) * 100) : 0;
 
-    return { totalTickets, sectorStats, mostActiveSector, resolutionRate, filteredByMonth };
+    return { totalTickets, sectorStats, mostActiveSector, resolutionRate };
   }, [tickets, selectedMonth]);
 
-  // --- Filter Logic for Ticket List ---
   const filteredTickets = tickets.filter(ticket => {
     const matchesStatus = filterStatus === 'ALL' || ticket.status === filterStatus;
-    const summary = ticket.aiAnalysis?.summary || '';
     const searchLower = searchTerm.toLowerCase();
     const matchesSearch = 
       (ticket.requesterName || '').toLowerCase().includes(searchLower) ||
       (ticket.description || '').toLowerCase().includes(searchLower) ||
-      (ticket.sector || '').toLowerCase().includes(searchLower) ||
-      (typeof summary === 'string' ? summary.toLowerCase() : '').includes(searchLower);
+      (ticket.sector || '').toLowerCase().includes(searchLower);
     return matchesStatus && matchesSearch;
   });
 
@@ -164,445 +130,215 @@ const AdminPortal: React.FC<AdminPortalProps> = ({ tickets, onUpdateStatus, onBa
 
   const getStatusBadge = (status: TicketStatus) => {
     switch (status) {
-      case TicketStatus.OPEN: return 'bg-red-100 text-red-700 border-red-200';
-      case TicketStatus.IN_PROGRESS: return 'bg-blue-100 text-blue-700 border-blue-200';
-      case TicketStatus.PENDING: return 'bg-yellow-100 text-yellow-700 border-yellow-200';
-      case TicketStatus.RESOLVED: return 'bg-green-100 text-green-700 border-green-200';
+      case TicketStatus.OPEN: return 'bg-red-50 text-red-700 border-red-100';
+      case TicketStatus.IN_PROGRESS: return 'bg-blue-50 text-blue-700 border-blue-100';
+      case TicketStatus.PENDING: return 'bg-yellow-50 text-yellow-700 border-yellow-100';
+      case TicketStatus.RESOLVED: return 'bg-green-50 text-green-700 border-green-100';
     }
   };
 
+  if (isSuccess) {
+    return (
+      <div className="fixed inset-0 z-[200] flex flex-col items-center justify-center text-center p-6 bg-white animate-fade-in">
+        <div className="w-24 h-24 bg-green-500 rounded-full flex items-center justify-center mb-6 animate-bounce shadow-xl">
+          <CheckCircle2 className="w-16 h-16 text-white" />
+        </div>
+        <h2 className="text-3xl font-bold text-slate-900 mb-2">Resolvido com Sucesso!</h2>
+        <p className="text-slate-500">O chamado foi atualizado no banco de dados.</p>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden relative">
-      
-      {/* Validation Modal */}
+    <div className="flex h-screen bg-white overflow-hidden relative">
       {showValidationModal && validationType && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
-            <div className={`p-4 border-b flex items-center gap-3 ${
-              validationType === TicketStatus.RESOLVED ? 'bg-green-50 border-green-100' : 
-              validationType === TicketStatus.PENDING ? 'bg-yellow-50 border-yellow-100' : 
-              'bg-red-50 border-red-100'
-            }`}>
-              {validationType === TicketStatus.RESOLVED ? <CheckCircle2 className="text-green-600" /> :
-               validationType === TicketStatus.PENDING ? <PauseCircle className="text-yellow-600" /> :
-               <AlertCircle className="text-red-600" />}
-              <h3 className={`font-bold text-lg ${
-                 validationType === TicketStatus.RESOLVED ? 'text-green-800' : 
-                 validationType === TicketStatus.PENDING ? 'text-yellow-800' : 
-                 'text-red-800'
-              }`}>
-                {validationType === TicketStatus.RESOLVED ? 'Confirmar Resolução' : 
-                 validationType === TicketStatus.PENDING ? 'Marcar como Pendente' : 
-                 'Não Resolvido'}
-              </h3>
-            </div>
-            
-            <div className="p-6">
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                {validationType === TicketStatus.RESOLVED ? 'O que foi feito para resolver? (Obrigatório)' : 'Adicionar Observação (Opcional)'}
-              </label>
+        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden border border-slate-100">
+            <div className="p-6 border-b bg-slate-50 font-bold text-slate-800">Atualizar Ticket</div>
+            <div className="p-8">
+              <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-3">Relatório Técnico</label>
               <textarea
                 autoFocus
                 value={validationNote}
                 onChange={(e) => setValidationNote(e.target.value)}
                 rows={4}
-                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none resize-none text-slate-800"
-                placeholder={
-                  validationType === TicketStatus.RESOLVED ? "Descreva a solução técnica aplicada..." : 
-                  validationType === TicketStatus.PENDING ? "O que está faltando? (Ex: Aguardando peça)" : 
-                  "Motivo da não resolução..."
-                }
+                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-500 outline-none resize-none transition-all"
+                placeholder="O que foi feito para resolver?"
               />
             </div>
-
-            <div className="p-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-3">
-              <button 
-                onClick={() => setShowValidationModal(false)}
-                className="px-4 py-2 text-slate-600 hover:bg-slate-200 rounded-lg transition-colors font-medium"
-              >
-                Cancelar
-              </button>
-              <button 
-                onClick={confirmValidation}
-                className={`px-4 py-2 text-white rounded-lg font-medium shadow-md transition-colors ${
-                  validationType === TicketStatus.RESOLVED ? 'bg-green-600 hover:bg-green-700' : 
-                  validationType === TicketStatus.PENDING ? 'bg-yellow-600 hover:bg-yellow-700' : 
-                  'bg-red-600 hover:bg-red-700'
-                }`}
-              >
-                Confirmar
-              </button>
+            <div className="p-6 border-t bg-slate-50 flex justify-end gap-3">
+              <button onClick={() => setShowValidationModal(false)} className="px-6 py-2 text-slate-500 font-bold">Cancelar</button>
+              <button onClick={confirmValidation} className="px-8 py-2 bg-blue-600 text-white rounded-xl font-bold shadow-lg shadow-blue-200">Salvar</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Mobile Menu Overlay */}
-      {isMobileMenuOpen && (
-        <div 
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden backdrop-blur-sm"
-          onClick={() => setIsMobileMenuOpen(false)}
-        />
-      )}
-
-      {/* Sidebar */}
-      <div className={`
-        fixed lg:relative inset-y-0 left-0 z-50 w-64 bg-slate-900 text-white flex flex-col flex-shrink-0 
-        transition-transform duration-300 ease-in-out shadow-2xl lg:shadow-none
-        ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
-      `}>
-        <div className="p-6 border-b border-slate-800 flex justify-between items-center">
-          <div className="flex items-center gap-2">
-            <Cpu className="w-6 h-6 text-blue-400" />
-            <span className="font-bold text-lg">Equipe Ti MP</span>
+      {/* Sidebar - Azul Claro */}
+      <div className={`fixed lg:relative inset-y-0 left-0 z-50 w-72 bg-blue-50 border-r border-blue-100 flex flex-col transition-transform duration-300 ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
+        <div className="p-8 border-b border-blue-100">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-200">
+              <Cpu className="w-6 h-6 text-white" />
+            </div>
+            <span className="font-black tracking-tight text-lg text-blue-900 uppercase">TI MP</span>
           </div>
-          <button onClick={() => setIsMobileMenuOpen(false)} className="lg:hidden text-slate-400">
-            <X className="w-6 h-6" />
-          </button>
         </div>
         
-        <div className="p-4 flex-1 space-y-6 overflow-y-auto">
+        <div className="p-4 flex-1 space-y-8 mt-4">
           <div>
-            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3 px-2">Menu Principal</p>
+            <p className="text-[10px] font-black text-blue-400 uppercase tracking-[0.2em] mb-4 px-4">Menu do Sistema</p>
             <div className="space-y-1">
-              <button 
-                onClick={() => { setActiveView('ANALYTICS'); setIsMobileMenuOpen(false); }}
-                className={`w-full text-left px-4 py-2 rounded-lg flex items-center gap-3 text-sm transition-colors ${activeView === 'ANALYTICS' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}
-              >
-                <BarChart3 className="w-4 h-4" /> Relatórios Mensais
-              </button>
-              <button 
-                onClick={() => { setActiveView('TICKETS'); setIsMobileMenuOpen(false); }}
-                className={`w-full text-left px-4 py-2 rounded-lg flex items-center gap-3 text-sm transition-colors ${activeView === 'TICKETS' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}
-              >
-                <LayoutDashboard className="w-4 h-4" /> Gestão de Chamados
-              </button>
+              <button onClick={() => { setActiveView('ANALYTICS'); setIsMobileMenuOpen(false); }} className={`w-full text-left px-4 py-3.5 rounded-2xl flex items-center gap-3 text-sm font-bold transition-all ${activeView === 'ANALYTICS' ? 'bg-blue-600 text-white shadow-lg shadow-blue-200' : 'text-blue-700 hover:bg-blue-100/50'}`}><BarChart3 className="w-4 h-4" /> Dashboard</button>
+              <button onClick={() => { setActiveView('TICKETS'); setIsMobileMenuOpen(false); }} className={`w-full text-left px-4 py-3.5 rounded-2xl flex items-center gap-3 text-sm font-bold transition-all ${activeView === 'TICKETS' ? 'bg-blue-600 text-white shadow-lg shadow-blue-200' : 'text-blue-700 hover:bg-blue-100/50'}`}><LayoutDashboard className="w-4 h-4" /> Chamados</button>
             </div>
           </div>
-
-          {activeView === 'TICKETS' && (
-            <div className="animate-fade-in">
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3 px-2">Filtros Rápidos</p>
-              <div className="space-y-1">
-                <button onClick={() => { setFilterStatus('ALL'); setIsMobileMenuOpen(false); }} className={`w-full text-left px-4 py-2 rounded-lg flex items-center gap-3 text-sm ${filterStatus === 'ALL' ? 'bg-slate-800 text-white' : 'text-slate-400 hover:bg-slate-800'}`}><ListFilter className="w-4 h-4" /> Todos</button>
-                <button onClick={() => { setFilterStatus(TicketStatus.OPEN); setIsMobileMenuOpen(false); }} className={`w-full text-left px-4 py-2 rounded-lg flex items-center gap-3 text-sm ${filterStatus === TicketStatus.OPEN ? 'bg-slate-800 text-white' : 'text-slate-400 hover:bg-slate-800'}`}><AlertCircle className="w-4 h-4" /> Abertos</button>
-                <button onClick={() => { setFilterStatus(TicketStatus.IN_PROGRESS); setIsMobileMenuOpen(false); }} className={`w-full text-left px-4 py-2 rounded-lg flex items-center gap-3 text-sm ${filterStatus === TicketStatus.IN_PROGRESS ? 'bg-slate-800 text-white' : 'text-slate-400 hover:bg-slate-800'}`}><Clock className="w-4 h-4" /> Em Andamento</button>
-                <button onClick={() => { setFilterStatus(TicketStatus.PENDING); setIsMobileMenuOpen(false); }} className={`w-full text-left px-4 py-2 rounded-lg flex items-center gap-3 text-sm ${filterStatus === TicketStatus.PENDING ? 'bg-slate-800 text-white' : 'text-slate-400 hover:bg-slate-800'}`}><PauseCircle className="w-4 h-4" /> Pendentes</button>
-                <button onClick={() => { setFilterStatus(TicketStatus.RESOLVED); setIsMobileMenuOpen(false); }} className={`w-full text-left px-4 py-2 rounded-lg flex items-center gap-3 text-sm ${filterStatus === TicketStatus.RESOLVED ? 'bg-slate-800 text-white' : 'text-slate-400 hover:bg-slate-800'}`}><CheckCircle2 className="w-4 h-4" /> Resolvidos</button>
-              </div>
-            </div>
-          )}
         </div>
-        {/* Share Footer */}
-        <div className="p-4 border-t border-slate-800">
-          <div className="px-4 py-2 mb-2 bg-slate-800/50 rounded border border-slate-700/50">
-            <p className="text-xs text-slate-400 mb-1">Link do Sistema:</p>
-            <p className="text-[10px] font-mono text-blue-300 break-all mb-2 select-all leading-tight">{APP_LINK}</p>
-            <button onClick={handleShare} className={`w-full flex items-center justify-center gap-2 text-xs py-1.5 rounded transition-colors ${isCopied ? 'bg-green-600 text-white hover:bg-green-700' : 'bg-blue-600 text-white hover:bg-blue-700'}`}>{isCopied ? <><Check className="w-3 h-3" /> Copiado!</> : <><Share2 className="w-3 h-3" /> Compartilhar</>}</button>
+
+        <div className="p-6 border-t border-blue-100 space-y-4">
+          <div className="bg-white p-4 rounded-2xl border border-blue-100 shadow-sm">
+            <p className="text-[10px] text-blue-400 mb-3 font-black uppercase tracking-wider">Acesso Externo</p>
+            <button 
+              onClick={handleShare} 
+              className={`w-full flex items-center justify-center gap-2 text-xs py-3 rounded-xl font-bold transition-all ${isCopied ? 'bg-green-500 text-white' : 'bg-blue-100 text-blue-700 hover:bg-blue-200'}`}
+            >
+              {isCopied ? <><Check className="w-4 h-4" /> Copiado!</> : <><Share2 className="w-4 h-4" /> Copiar Link Limpo</>}
+            </button>
           </div>
-          <button onClick={onBack} className="w-full px-4 py-2 text-sm text-slate-400 hover:text-white transition-colors flex items-center gap-2"><span>← Sair do Sistema</span></button>
+          <button onClick={onBack} className="w-full px-4 py-2 text-xs font-bold text-blue-400 hover:text-blue-700 transition-colors flex items-center justify-center gap-2 uppercase tracking-widest">Sair do Painel</button>
         </div>
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col overflow-hidden w-full">
-        {/* Mobile Header - REMOVED Mail Icon from here */}
-        <div className="bg-slate-900 text-white p-4 flex items-center justify-between lg:hidden flex-shrink-0 shadow-md z-10">
-          <div className="flex items-center gap-2">
-            <Cpu className="w-6 h-6 text-blue-400" />
-            <span className="font-bold text-lg">Equipe Ti MP</span>
-          </div>
-          <div className="flex items-center gap-3">
-            <button onClick={() => setIsMobileMenuOpen(true)} className="p-2 rounded hover:bg-slate-800">
-              <Menu className="w-6 h-6" />
-            </button>
-          </div>
+      <div className="flex-1 flex flex-col overflow-hidden bg-slate-50/30">
+        <div className="bg-blue-50 text-blue-900 p-4 flex items-center justify-between lg:hidden border-b border-blue-100">
+          <div className="flex items-center gap-2"><Cpu className="w-6 h-6 text-blue-600" /><span className="font-bold">TI MP</span></div>
+          <button onClick={() => setIsMobileMenuOpen(true)} className="p-2"><Menu className="w-6 h-6" /></button>
         </div>
 
-        {/* ANALYTICS VIEW */}
         {activeView === 'ANALYTICS' ? (
-          <div className="flex-1 overflow-auto bg-slate-50 p-4 md:p-8">
-             <div className="max-w-5xl mx-auto space-y-6 md:space-y-8">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex-1 overflow-auto p-6 md:p-12">
+             <div className="max-w-6xl mx-auto space-y-10">
+                <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+                  <div>
+                    <h2 className="text-4xl font-black text-slate-900 tracking-tight">Status do TI</h2>
+                    <p className="text-slate-400 font-medium">Visão geral do atendimento técnico.</p>
+                  </div>
                   <div className="flex items-center gap-4">
-                    <div>
-                      <h2 className="text-2xl font-bold text-slate-900">Dashboard Mensal</h2>
-                      <p className="text-slate-500">Visão geral de performance.</p>
-                    </div>
-                    
-                    {/* Notification Badge for Pending Tickets (Kept here as requested) */}
-                    <div 
-                      className="relative group cursor-pointer" 
-                      onClick={() => { setActiveView('TICKETS'); setFilterStatus('ALL'); }}
-                      title="Ver chamados pendentes"
-                    >
-                      <div className="p-3 bg-white border border-slate-200 rounded-xl shadow-sm group-hover:shadow-md transition-all">
-                        <Mail className="w-6 h-6 text-slate-600" />
-                        {pendingCount > 0 && (
-                          <span className="absolute -top-2 -right-2 bg-red-600 text-white text-xs font-bold h-6 min-w-[1.5rem] px-1.5 flex items-center justify-center rounded-full border-2 border-slate-50 shadow-sm animate-pulse z-10">
-                            {pendingCount}
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                     <div className="relative cursor-pointer" onClick={() => setActiveView('TICKETS')}>
+                        <div className="p-4 bg-white border border-blue-100 rounded-2xl shadow-sm hover:shadow-md transition-all">
+                          <Mail className="w-6 h-6 text-blue-600" />
+                          {pendingCount > 0 && (
+                            <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] font-black h-5 w-5 flex items-center justify-center rounded-full border-2 border-white shadow-lg">{pendingCount}</span>
+                          )}
+                        </div>
+                     </div>
+                     <input type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="px-4 py-3 bg-white border border-blue-100 rounded-2xl font-bold text-blue-900 shadow-sm outline-none" />
                   </div>
-                  
-                  <div className="bg-white p-2 rounded-lg border border-slate-200 shadow-sm"><input type="month" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="outline-none text-slate-800 font-medium bg-transparent" /></div>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
-                  <div 
-                    onClick={() => { setActiveView('TICKETS'); setFilterStatus('ALL'); setSearchTerm(''); }} 
-                    className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 cursor-pointer hover:shadow-md transition-all hover:border-blue-300 group"
-                  >
-                    <div className="flex justify-between items-start mb-4">
-                      <div className="p-3 bg-blue-50 rounded-lg text-blue-600 group-hover:bg-blue-100 transition-colors"><LayoutDashboard className="w-6 h-6" /></div>
-                      <span className="text-xs font-medium bg-slate-100 text-slate-600 px-2 py-1 rounded-full">Total</span>
-                    </div>
-                    <h3 className="text-3xl font-bold text-slate-900">{analyticsData.totalTickets}</h3>
-                    <p className="text-sm text-slate-500 mt-1 flex items-center gap-1">Chamados registrados em {selectedMonth} <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-blue-500" /></p>
-                  </div>
-                  
-                  <div 
-                    onClick={() => { setActiveView('TICKETS'); setFilterStatus('ALL'); setSearchTerm(analyticsData.mostActiveSector === 'Nenhum' ? '' : analyticsData.mostActiveSector); }}
-                    className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 cursor-pointer hover:shadow-md transition-all hover:border-orange-300 group"
-                  >
-                    <div className="flex justify-between items-start mb-4">
-                      <div className="p-3 bg-orange-50 rounded-lg text-orange-600 group-hover:bg-orange-100"><TrendingUp className="w-6 h-6" /></div>
-                      <span className="text-xs font-medium bg-slate-100 text-slate-600 px-2 py-1 rounded-full">Maior Demanda</span>
-                    </div>
-                    <h3 className="text-3xl font-bold text-slate-900 truncate">{analyticsData.mostActiveSector}</h3>
-                    <p className="text-sm text-slate-500 mt-1 flex items-center gap-1">Setor com mais solicitações <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-orange-500" /></p>
-                  </div>
 
-                  <div 
-                    onClick={() => { setActiveView('TICKETS'); setFilterStatus(TicketStatus.RESOLVED); setSearchTerm(''); }}
-                    className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 cursor-pointer hover:shadow-md transition-all hover:border-green-300 group"
-                  >
-                    <div className="flex justify-between items-start mb-4">
-                      <div className="p-3 bg-green-50 rounded-lg text-green-600 group-hover:bg-green-100"><CheckCircle2 className="w-6 h-6" /></div>
-                      <span className="text-xs font-medium bg-slate-100 text-slate-600 px-2 py-1 rounded-full">Eficiência</span>
-                    </div>
-                    <h3 className="text-3xl font-bold text-slate-900">{analyticsData.resolutionRate}%</h3>
-                    <p className="text-sm text-slate-500 mt-1 flex items-center gap-1">Taxa de resolução <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-green-500" /></p>
-                  </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div className="bg-white p-8 rounded-3xl shadow-sm border border-blue-50"><h3 className="text-5xl font-black text-blue-600 mb-1">{analyticsData.totalTickets}</h3><p className="text-xs font-black text-slate-400 uppercase tracking-widest">Total</p></div>
+                  <div className="bg-white p-8 rounded-3xl shadow-sm border border-blue-50"><h3 className="text-4xl font-black text-slate-800 mb-1 truncate">{analyticsData.mostActiveSector}</h3><p className="text-xs font-black text-slate-400 uppercase tracking-widest">Setor Crítico</p></div>
+                  <div className="bg-white p-8 rounded-3xl shadow-sm border border-blue-50"><h3 className="text-5xl font-black text-green-500 mb-1">{analyticsData.resolutionRate}%</h3><p className="text-xs font-black text-slate-400 uppercase tracking-widest">Eficiência</p></div>
                 </div>
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-                  <h3 className="text-lg font-bold text-slate-900 mb-6 flex items-center gap-2"><Users className="w-5 h-5 text-slate-500" />Solicitações por Setor</h3>
-                  <div className="space-y-4">
-                    {analyticsData.totalTickets === 0 ? (<div className="text-center py-12 text-slate-400 bg-slate-50 rounded-lg border border-dashed border-slate-200"><BarChart3 className="w-8 h-8 mx-auto mb-2 opacity-50" /><p>Nenhum dado encontrado.</p></div>) : (analyticsData.sectorStats.map((stat) => { if (stat.count === 0) return null; const percentage = (stat.count / analyticsData.totalTickets) * 100; return (<div key={stat.sector} className="relative"><div className="flex justify-between items-end mb-1"><span className="font-medium text-slate-700">{stat.sector}</span><span className="text-sm text-slate-500 font-medium">{stat.count} chamados ({percentage.toFixed(0)}%)</span></div><div className="w-full bg-slate-100 rounded-full h-4 overflow-hidden"><div className="bg-blue-600 h-4 rounded-full transition-all duration-1000 ease-out" style={{ width: `${percentage}%` }} /></div></div>); }))}
+
+                <div className="bg-white p-10 rounded-[2.5rem] shadow-sm border border-blue-50">
+                  <h3 className="text-xl font-bold text-slate-900 mb-8 flex items-center gap-3"><Users className="w-6 h-6 text-blue-600" /> Chamados por Setor</h3>
+                  <div className="space-y-6">
+                    {analyticsData.totalTickets === 0 ? (
+                      <div className="text-center py-10 text-slate-300 font-bold uppercase tracking-widest">Sem dados</div>
+                    ) : (
+                      analyticsData.sectorStats.map((stat) => {
+                        if (stat.count === 0) return null;
+                        const percentage = (stat.count / analyticsData.totalTickets) * 100;
+                        return (
+                          <div key={stat.sector}>
+                            <div className="flex justify-between items-center mb-2">
+                              <span className="font-bold text-slate-600">{stat.sector}</span>
+                              <span className="text-xs font-black text-blue-600 bg-blue-50 px-3 py-1 rounded-full">{stat.count}</span>
+                            </div>
+                            <div className="w-full bg-slate-100 rounded-full h-2">
+                              <div className="bg-blue-500 h-full rounded-full transition-all duration-1000" style={{ width: `${percentage}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
              </div>
           </div>
         ) : (
-          /* TICKET LIST VIEW */
           <>
-            <header className="bg-white border-b border-slate-200 px-4 md:px-8 py-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 flex-shrink-0">
-              <h2 className="text-xl font-semibold text-slate-800">Lista de Chamados</h2>
-              <div className="relative w-full md:w-auto">
-                <Search className="w-4 h-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-900 z-10" />
-                <input 
-                  type="text"
-                  placeholder="Buscar chamados..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10 pr-4 py-2 bg-white text-slate-900 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none w-full md:w-64 placeholder-slate-500"
-                />
+            <header className="bg-white border-b border-slate-100 px-8 py-6 flex flex-col md:flex-row justify-between items-center gap-4">
+              <h2 className="text-2xl font-black text-slate-900">Gerenciar Tickets</h2>
+              <div className="relative w-full md:w-80">
+                <Search className="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-slate-300" />
+                <input type="text" placeholder="Buscar..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-12 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none focus:ring-2 focus:ring-blue-500 font-medium" />
               </div>
             </header>
 
-            <div className="flex-1 overflow-auto p-4 md:p-8">
+            <div className="flex-1 overflow-auto p-8 bg-slate-50/50">
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 h-full">
-                
-                {/* Ticket List - Only show on mobile if no ticket is selected */}
                 <div className={`lg:col-span-1 space-y-4 ${selectedTicket ? 'hidden lg:block' : 'block'}`}>
-                  {filteredTickets.length === 0 ? (
-                    <div className="text-center py-12 text-slate-400 bg-white rounded-xl border border-slate-100">
-                      <ListFilter className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                      <p>Nenhum chamado encontrado.</p>
-                    </div>
-                  ) : (
-                    filteredTickets.map(ticket => (
-                      <div 
-                        key={ticket.id}
-                        onClick={() => setSelectedTicket(ticket)}
-                        className={`bg-white p-4 rounded-xl border cursor-pointer transition-all hover:shadow-md active:scale-98 ${selectedTicket?.id === ticket.id ? 'border-blue-500 ring-1 ring-blue-500' : 'border-slate-200'}`}
-                      >
-                        <div className="flex justify-between items-start mb-2">
-                          <div className="flex gap-2 flex-wrap">
-                            {/* Only User Urgency Badge Displayed - Clean logic */}
-                            {ticket.userSelectedUrgency === 'Urgente' ? (
-                              <span className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-red-600 text-white uppercase tracking-wider">
-                                <AlertTriangle className="w-3 h-3" /> Urgente
-                              </span>
-                            ) : (
-                              <span className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-orange-500 text-white uppercase tracking-wider">
-                                <Clock className="w-3 h-3" /> Não Urgente
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-xs text-slate-400 ml-auto whitespace-nowrap">{new Date(ticket.createdAt).toLocaleDateString()}</span>
-                        </div>
-                        <h3 className="font-medium text-slate-800 line-clamp-1">{safeRender(ticket.aiAnalysis?.summary || ticket.description)}</h3>
-                        <p className="text-sm text-slate-500 mt-1">{ticket.requesterName} - {ticket.sector}</p>
-                        <div className="flex items-center gap-2 mt-3 text-xs font-medium text-slate-600">
-                          {getStatusIcon(ticket.status)}
-                          {ticket.status}
-                        </div>
+                  {filteredTickets.map(ticket => (
+                    <div key={ticket.id} onClick={() => setSelectedTicket(ticket)} className={`p-6 bg-white rounded-3xl border transition-all cursor-pointer hover:shadow-lg ${selectedTicket?.id === ticket.id ? 'border-blue-500 ring-4 ring-blue-50' : 'border-slate-100 shadow-sm'}`}>
+                      <div className="flex justify-between items-center mb-3">
+                        <span className="px-3 py-1 bg-slate-50 text-[10px] font-black uppercase text-slate-400 rounded-full">{new Date(ticket.createdAt).toLocaleDateString()}</span>
+                        <div>{getStatusIcon(ticket.status)}</div>
                       </div>
-                    ))
-                  )}
+                      <h3 className="font-bold text-slate-800 line-clamp-1 mb-1">{ticket.aiAnalysis?.summary || ticket.description}</h3>
+                      <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">{ticket.requesterName} • {ticket.sector}</p>
+                    </div>
+                  ))}
                 </div>
 
-                {/* Ticket Details View - Fixed z-index for mobile to cover sidebar/header */}
-                <div className={`lg:col-span-2 h-full ${selectedTicket ? 'fixed inset-0 z-[60] bg-slate-50 p-4 lg:relative lg:inset-auto lg:p-0 lg:bg-transparent lg:z-auto' : 'hidden lg:block'}`}>
+                <div className={`lg:col-span-2 ${selectedTicket ? 'block' : 'hidden lg:flex items-center justify-center text-slate-200'}`}>
                   {selectedTicket ? (
-                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden h-full flex flex-col animate-fade-in">
-                      <div className="p-4 md:p-6 border-b border-slate-100 flex flex-col md:flex-row justify-between items-start gap-4">
-                        <div className="w-full">
-                          <button 
-                            onClick={() => setSelectedTicket(null)}
-                            className="lg:hidden mb-4 text-sm text-slate-500 flex items-center gap-2 p-2 hover:bg-slate-100 rounded -ml-2"
-                          >
-                            ← Voltar para lista
-                          </button>
-                          <div className="flex flex-wrap items-center gap-3 mb-2">
-                            <h2 className="text-2xl font-bold text-slate-900">Chamado #{selectedTicket.id}</h2>
-                            <span className={`px-3 py-1 rounded-full text-xs font-bold border flex items-center gap-1 ${getStatusBadge(selectedTicket.status)}`}>{selectedTicket.status}</span>
+                    <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-xl h-full flex flex-col overflow-hidden animate-fade-in">
+                      <div className="p-8 border-b bg-white flex justify-between items-start">
+                        <div>
+                          <button onClick={() => setSelectedTicket(null)} className="lg:hidden text-blue-600 font-bold mb-4 flex items-center gap-2">← Voltar</button>
+                          <h2 className="text-3xl font-black text-slate-900 mb-2">Detalhes</h2>
+                          <div className="flex items-center gap-3">
+                            <span className={`px-4 py-1.5 rounded-full text-[10px] font-black border uppercase tracking-widest ${getStatusBadge(selectedTicket.status)}`}>{selectedTicket.status}</span>
+                            <span className="text-slate-400 font-bold text-xs uppercase tracking-widest">{selectedTicket.sector}</span>
                           </div>
-                          <p className="text-slate-500">Aberto por <span className="font-medium text-slate-900">{selectedTicket.requesterName}</span> ({selectedTicket.sector})</p>
                         </div>
                       </div>
 
-                      <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6 md:space-y-8">
+                      <div className="flex-1 overflow-y-auto p-10 space-y-10">
+                        {selectedTicket.aiAnalysis && (
+                          <div className="bg-blue-600 rounded-3xl p-8 text-white shadow-xl shadow-blue-100 relative overflow-hidden">
+                            <Bot className="w-24 h-24 absolute -bottom-6 -right-6 opacity-10" />
+                            <div className="flex items-center gap-2 mb-4 font-black uppercase tracking-[0.2em] text-blue-200 text-[10px]">Analista Gemini IA</div>
+                            <div className="space-y-6 relative z-10">
+                              <p className="text-lg font-bold leading-relaxed">{selectedTicket.aiAnalysis.summary}</p>
+                              <div className="bg-white/10 p-5 rounded-2xl backdrop-blur-md border border-white/10">
+                                <p className="text-sm font-medium"><span className="font-black uppercase text-[10px] block mb-1 text-blue-200">Recomendação:</span>{selectedTicket.aiAnalysis.suggestedSolution}</p>
+                              </div>
+                            </div>
+                          </div>
+                        )}
                         
-                        {/* Admin Note Display */}
-                        {selectedTicket.adminNotes && (
-                           <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-4">
-                             <h4 className="text-xs font-bold text-yellow-800 uppercase tracking-wide mb-2 flex items-center gap-2">
-                               <FileText className="w-4 h-4" /> Nota do Administrador
-                             </h4>
-                             <p className="text-slate-800 text-sm whitespace-pre-wrap">{selectedTicket.adminNotes}</p>
-                           </div>
-                        )}
-
-                        {/* AI Analysis */}
-                        {selectedTicket.aiAnalysis ? (
-                          <div className="bg-indigo-50 rounded-xl p-5 border border-indigo-100">
-                            <div className="flex items-center gap-2 mb-3 text-indigo-800 font-semibold">
-                              <Bot className="w-5 h-5" />
-                              <span>Análise de Inteligência Artificial</span>
-                            </div>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                              <div className="md:col-span-2">
-                                <span className="block text-indigo-400 font-medium text-xs uppercase mb-1">Categoria Identificada</span>
-                                <span className="text-slate-800 font-medium">{safeRender(selectedTicket.aiAnalysis.category)}</span>
-                              </div>
-                              <div className="md:col-span-2">
-                                <span className="block text-indigo-400 font-medium text-xs uppercase mb-1">Resumo Técnico</span>
-                                <p className="text-slate-700">{safeRender(selectedTicket.aiAnalysis.summary)}</p>
-                              </div>
-                              <div className="md:col-span-2 bg-white p-3 rounded-lg border border-indigo-100">
-                                <span className="block text-indigo-500 font-medium text-xs uppercase mb-1">Sugestão de Solução</span>
-                                <p className="text-slate-800">{safeRender(selectedTicket.aiAnalysis.suggestedSolution)}</p>
-                              </div>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="bg-slate-100 rounded-xl p-5 border border-slate-200 text-center text-slate-500">
-                            Análise de IA não disponível para este chamado.
-                          </div>
-                        )}
-
                         <div>
-                          <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wide mb-3">Descrição Original</h4>
-                          <p className="text-slate-700 leading-relaxed bg-white p-4 rounded-lg border border-slate-200">
-                            {selectedTicket.description}
-                          </p>
+                          <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-4">Relato original</h4>
+                          <div className="bg-slate-50 p-6 rounded-2xl text-slate-700 leading-relaxed font-medium italic border border-slate-100">"{selectedTicket.description}"</div>
                         </div>
 
-                        {selectedTicket.attachmentUrl && (
-                          <div>
-                            <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wide mb-3 flex items-center gap-2">
-                              {selectedTicket.attachmentType === 'video' ? <Video className="w-4 h-4" /> : 
-                               selectedTicket.attachmentType === 'image' ? <ImageIcon className="w-4 h-4" /> :
-                               <FileText className="w-4 h-4" />
-                              } 
-                              Anexo de {selectedTicket.attachmentType === 'video' ? 'Vídeo' : selectedTicket.attachmentType === 'image' ? 'Imagem' : 'Documento'}
-                            </h4>
-                            
-                            {selectedTicket.attachmentType === 'document' ? (
-                                <a 
-                                  href={selectedTicket.attachmentUrl} 
-                                  download={selectedTicket.attachmentName || "anexo"}
-                                  className="flex items-center gap-4 p-4 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors group"
-                                >
-                                  <div className="p-3 bg-blue-50 text-blue-600 rounded-lg group-hover:bg-blue-100 transition-colors">
-                                    <FileText className="w-6 h-6" />
-                                  </div>
-                                  <div className="flex-1 overflow-hidden">
-                                    <p className="font-medium text-slate-900 truncate">{selectedTicket.attachmentName || "Documento Anexado"}</p>
-                                    <p className="text-xs text-slate-500">Clique para baixar</p>
-                                  </div>
-                                  <Download className="w-5 h-5 text-slate-400 group-hover:text-blue-600 transition-colors" />
-                                </a>
-                            ) : (
-                                <div className="bg-black rounded-xl overflow-hidden max-w-md shadow-lg mx-auto md:mx-0">
-                                  {selectedTicket.attachmentType === 'video' ? (
-                                    <video src={selectedTicket.attachmentUrl} controls className="w-full" />
-                                  ) : (
-                                    <img src={selectedTicket.attachmentUrl} alt="Attachment" className="w-full object-contain" />
-                                  )}
-                                </div>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Updated Validation Section with 3 Options */}
-                        <div className="mt-8 pt-6 border-t border-slate-100 pb-6">
-                          <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wide mb-4">Ações de Validação</h4>
-                          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                            {/* Option 1: Resolved */}
-                            <button
-                              onClick={() => openValidationModal(TicketStatus.RESOLVED)}
-                              className="p-4 rounded-xl border border-slate-200 bg-white hover:bg-green-50 hover:border-green-200 hover:text-green-700 text-slate-600 flex flex-col items-center justify-center gap-2 transition-all group"
-                            >
-                              <div className="p-2 rounded-full bg-green-100 text-green-600 group-hover:bg-green-200">
-                                <ThumbsUp className="w-5 h-5" />
-                              </div>
-                              <span className="font-bold text-sm">Resolvido</span>
-                            </button>
-
-                            {/* Option 2: Pending */}
-                            <button
-                              onClick={() => openValidationModal(TicketStatus.PENDING)}
-                              className="p-4 rounded-xl border border-slate-200 bg-white hover:bg-yellow-50 hover:border-yellow-200 hover:text-yellow-700 text-slate-600 flex flex-col items-center justify-center gap-2 transition-all group"
-                            >
-                              <div className="p-2 rounded-full bg-yellow-100 text-yellow-600 group-hover:bg-yellow-200">
-                                <PauseCircle className="w-5 h-5" />
-                              </div>
-                              <span className="font-bold text-sm">Pendente</span>
-                            </button>
-
-                            {/* Option 3: Not Resolved */}
-                            <button
-                              onClick={() => openValidationModal(TicketStatus.OPEN)} // Maps to Open (Not Resolved)
-                              className="p-4 rounded-xl border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-700 text-slate-600 flex flex-col items-center justify-center gap-2 transition-all group"
-                            >
-                              <div className="p-2 rounded-full bg-red-100 text-red-600 group-hover:bg-red-200">
-                                <ThumbsDown className="w-5 h-5" />
-                              </div>
-                              <span className="font-bold text-sm">Não Resolvido</span>
-                            </button>
+                        <div className="pt-8 border-t border-slate-100">
+                          <h4 className="text-[10px] font-black text-slate-900 uppercase tracking-widest mb-6">Controle de Status</h4>
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <button onClick={() => openValidationModal(TicketStatus.RESOLVED)} className="p-6 bg-green-50 text-green-700 rounded-2xl border border-green-100 hover:bg-green-500 hover:text-white transition-all font-black flex flex-col items-center gap-3"><ThumbsUp className="w-6 h-6" /> RESOLVIDO</button>
+                            <button onClick={() => openValidationModal(TicketStatus.PENDING)} className="p-6 bg-yellow-50 text-yellow-700 rounded-2xl border border-yellow-100 hover:bg-yellow-500 hover:text-white transition-all font-black flex flex-col items-center gap-3"><PauseCircle className="w-6 h-6" /> PENDENTE</button>
+                            <button onClick={() => openValidationModal(TicketStatus.OPEN)} className="p-6 bg-red-50 text-red-700 rounded-2xl border border-red-100 hover:bg-red-500 hover:text-white transition-all font-black flex flex-col items-center gap-3"><ThumbsDown className="w-6 h-6" /> RECUSAR</button>
                           </div>
                         </div>
                       </div>
                     </div>
                   ) : (
-                    <div className="h-full flex flex-col items-center justify-center text-slate-400 bg-white rounded-xl border border-slate-200 border-dashed hidden lg:flex">
-                      <MoreHorizontal className="w-12 h-12 mb-4 opacity-30" />
-                      <p>Selecione um chamado para ver os detalhes.</p>
-                    </div>
+                    <div className="flex flex-col items-center justify-center p-20 border-2 border-dashed border-slate-200 rounded-[3rem] opacity-30"><MoreHorizontal className="w-12 h-12 mb-4 text-slate-300" /><p className="font-black uppercase tracking-widest text-xs">Selecione um ticket</p></div>
                   )}
                 </div>
               </div>

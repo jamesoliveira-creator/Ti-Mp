@@ -1,6 +1,7 @@
+
 import React, { useState, useRef } from 'react';
 import { Sector, Ticket, TicketStatus } from '../types';
-import { Upload, Video, Image as ImageIcon, Loader2, CheckCircle, AlertTriangle, Clock, FileText } from 'lucide-react';
+import { Upload, Video, Image as ImageIcon, Loader2, AlertTriangle, Clock, FileText, CheckCircle2 } from 'lucide-react';
 import { analyzeTicket } from '../services/geminiService';
 
 interface UserPortalProps {
@@ -18,7 +19,7 @@ const UserPortal: React.FC<UserPortalProps> = ({ onSubmitTicket, onBack }) => {
   const [attachmentType, setAttachmentType] = useState<'video' | 'image' | 'document' | null>(null);
   const [attachmentName, setAttachmentName] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+  const [isSuccess, setIsSuccess] = useState(false);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -28,7 +29,6 @@ const UserPortal: React.FC<UserPortalProps> = ({ onSubmitTicket, onBack }) => {
       setAttachmentFile(file);
       setAttachmentName(file.name);
       
-      // Detect type based on MIME type or fallback to document
       if (file.type.startsWith('image/')) {
         setAttachmentType('image');
       } else if (file.type.startsWith('video/')) {
@@ -37,7 +37,6 @@ const UserPortal: React.FC<UserPortalProps> = ({ onSubmitTicket, onBack }) => {
         setAttachmentType('document');
       }
 
-      // Convert to Base64 for persistence
       const reader = new FileReader();
       reader.onloadend = () => {
         setAttachmentPreview(reader.result as string);
@@ -51,7 +50,7 @@ const UserPortal: React.FC<UserPortalProps> = ({ onSubmitTicket, onBack }) => {
     setIsSubmitting(true);
 
     try {
-      // Analyze with Gemini before submission to enrich the ticket immediately
+      // IA Analysis
       const analysis = await analyzeTicket(description, sector);
 
       const newTicket: Ticket = {
@@ -60,8 +59,6 @@ const UserPortal: React.FC<UserPortalProps> = ({ onSubmitTicket, onBack }) => {
         sector,
         description,
         userSelectedUrgency: urgency,
-        // Note: attachmentFile is not stringifiable, so persistence relies on attachmentUrl (Base64)
-        attachmentFile: attachmentFile || undefined,
         attachmentUrl: attachmentPreview || undefined,
         attachmentType: attachmentType || undefined,
         attachmentName: attachmentName || undefined,
@@ -71,49 +68,31 @@ const UserPortal: React.FC<UserPortalProps> = ({ onSubmitTicket, onBack }) => {
       };
 
       onSubmitTicket(newTicket);
-      setSubmitted(true);
+      
+      // Show success screen
+      setIsSuccess(true);
+      
+      // Wait for 4 seconds then go back to landing page
+      setTimeout(() => {
+        onBack();
+      }, 4000);
+
     } catch (error) {
       console.error("Error creating ticket", error);
-      alert("Ocorreu um erro ao enviar o chamado.");
-    } finally {
+      alert("Ocorreu um erro ao enviar o chamado. Verifique o tamanho dos arquivos anexados.");
       setIsSubmitting(false);
     }
   };
 
-  const resetForm = () => {
-    setName('');
-    setSector(Sector.GERENCIA);
-    setUrgency('Normal');
-    setDescription('');
-    setAttachmentFile(null);
-    setAttachmentPreview(null);
-    setAttachmentType(null);
-    setAttachmentName(null);
-    setSubmitted(false);
-  };
-
-  if (submitted) {
+  if (isSuccess) {
     return (
-      <div className="flex flex-col items-center justify-center h-full p-6 text-center animate-fade-in">
-        <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mb-6">
-          <CheckCircle className="w-10 h-10 text-green-600" />
+      <div className="min-h-[60vh] flex flex-col items-center justify-center text-center animate-fade-in">
+        <div className="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center mb-6 animate-bounce">
+          <CheckCircle2 className="w-16 h-16 text-green-600" />
         </div>
-        <h2 className="text-2xl font-bold text-slate-800 mb-2">Chamado Enviado com Sucesso!</h2>
-        <p className="text-slate-600 mb-8">Nossa equipe de TI já foi notificada e analisará seu problema.</p>
-        <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
-          <button 
-            onClick={resetForm}
-            className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors w-full sm:w-auto"
-          >
-            Abrir Novo Chamado
-          </button>
-          <button 
-            onClick={onBack}
-            className="px-6 py-3 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors w-full sm:w-auto"
-          >
-            Sair
-          </button>
-        </div>
+        <h2 className="text-3xl font-bold text-slate-900 mb-2">Chamado Enviado!</h2>
+        <p className="text-slate-600 text-lg">Sua mensagem foi entregue com sucesso à equipe de TI.</p>
+        <p className="text-slate-400 mt-8 text-sm animate-pulse">Retornando ao menu principal...</p>
       </div>
     );
   }
@@ -155,7 +134,6 @@ const UserPortal: React.FC<UserPortalProps> = ({ onSubmitTicket, onBack }) => {
           </div>
         </div>
 
-        {/* Urgency Selection */}
         <div>
           <label className="block text-sm font-medium text-slate-900 mb-2">Nível de Urgência</label>
           <div className="grid grid-cols-2 gap-4">
@@ -211,7 +189,6 @@ const UserPortal: React.FC<UserPortalProps> = ({ onSubmitTicket, onBack }) => {
                 ) : attachmentType === 'image' ? (
                   <img src={attachmentPreview} alt="Preview" className="rounded-lg w-full shadow-md object-cover" />
                 ) : (
-                  /* Visualização Genérica para Documentos */
                   <div className="flex flex-col items-center justify-center p-4 bg-slate-100 rounded-lg border border-slate-200">
                     <FileText className="w-12 h-12 text-slate-500 mb-2" />
                     <span className="text-sm font-medium text-slate-700 truncate max-w-xs">{attachmentName || 'Documento'}</span>
@@ -250,7 +227,7 @@ const UserPortal: React.FC<UserPortalProps> = ({ onSubmitTicket, onBack }) => {
           >
             {isSubmitting ? (
               <>
-                <Loader2 className="w-5 h-5 animate-spin" /> Processando...
+                <Loader2 className="w-5 h-5 animate-spin" /> Enviando...
               </>
             ) : (
               <>

@@ -1,3 +1,4 @@
+
 export enum Sector {
   GERENCIA = 'Gerência',
   COMPRAS = 'Compras',
@@ -10,7 +11,9 @@ export enum Sector {
   ALMOXARIFADO = 'Almoxarifado',
   OFICINA = 'Oficina',
   PORTARIA = 'Portaria',
-  PACK_HOUSE = 'Pack House'
+  PACK_HOUSE = 'Pack House',
+  ENFERMAGEM = 'Enfermagem',
+  IRRIGACAO = 'Irrigação'
 }
 
 export enum TicketStatus {
